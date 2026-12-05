@@ -8,12 +8,24 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#12103a;color:#fff;font-family:system-ui,sans-serif;
 touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 canvas{display:block;width:100%;height:100%}
-#snd{position:fixed;right:12px;top:12px;border:0;border-radius:20px;padding:8px 14px;background:#ffffff22;color:#fff;font:600 13px system-ui}
+#snd{z-index:2;position:fixed;right:12px;top:12px;border:0;border-radius:20px;padding:8px 14px;background:#ffffff22;color:#fff;font:600 13px system-ui}
+#ui{position:fixed;inset:0;display:flex;background:#0b0824c7;overflow:auto;touch-action:pan-y}
+#ui[hidden]{display:none}
+#box{margin:auto;width:min(340px,90vw);padding:56px 0 24px;text-align:center}
+#box h1{margin:0 0 8px;font-size:34px;color:#ffd166}
+#box p{margin:8px 0;line-height:1.4;color:#ffffffcc}
+#box button{font:700 16px system-ui;color:#fff;border:0;border-radius:14px;padding:12px 16px;background:#ffffff22}
+#box button.main{display:block;width:100%;margin:10px 0;background:#ff4d6d;font-size:20px}
+#box button:disabled{opacity:.4}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;padding:10px 12px;border-radius:14px;background:#ffffff14;text-align:left}
+.row small{display:block;color:#ffffffaa}
+.row button{flex:none;min-width:92px}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Permainan Lompat Orbit. Ketuk atau tekan spasi untuk melompat."></canvas>
 <button id="snd">Suara: nyala</button>
+<div id="ui"><div id="box"></div></div>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),snd=document.getElementById('snd');
 const W=390,TAU=Math.PI*2,COL=['#ff6b6b','#ffd166','#06d6a0','#4cc9f0','#c77dff','#ff9f1c'];
@@ -43,32 +55,46 @@ function beep(f,t=.1,type='triangle'){
 // misi berurutan: [teks, jenis, target]
 const MIS=[['Singgahi 5 planet','planet',5],['Ambil 2 bintang','star',2],['Capai combo x3','combo',3],
 ['Singgahi 15 planet','planet',15],['Lolos dari 2 planet retak','crack',2],['Ambil 5 bintang','star',5],
-['Capai combo x5','combo',5],['Singgahi 30 planet','planet',30]];
+['Capai combo x5','combo',5],['Singgahi 40 planet','planet',40]];
 let mi=0,prog,shield,shake=0,safe=0;
 try{mi=+localStorage.getItem('orbit-misi')||0}catch(e){}
 const mission=()=>MIS[mi%MIS.length];
 function track(kind,val){
   const [t,type,goal]=mission();if(type!==kind)return;
   prog=kind==='combo'?Math.max(prog,val):prog+1;
-  if(prog>=goal){mi++;prog=0;score+=10;say('MISI SELESAI +10',W/2,cam+170);beep(1320,.35,'sine');
+  sv.prog=prog;save();
+  if(prog>=goal){mi++;prog=sv.prog=0;score+=10;gain(10);say('MISI SELESAI +10',W/2,cam+170);beep(1320,.35,'sine');
     try{localStorage.setItem('orbit-misi',mi)}catch(e){}}
 }
 const ZONES=[['#1b1654','#090720','Nebula Ungu'],['#0b3a52','#04121f','Lautan Bintang'],['#4a1642','#15061a','Sabuk Asteroid'],['#4d2410','#170805','Dekat Supernova']];
 let zone=0;
+let sv={coins:0,unlocked:1,stage:1,skin:'putih',own:{putih:1},stock:{},prog:0};
+try{Object.assign(sv,JSON.parse(localStorage.getItem('orbit-save')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('orbit-save',JSON.stringify(sv))}catch(e){}};
+const SKINS={putih:['Roket Putih',0,'#f4f7ff','#ff4d6d'],merah:['Roket Merah',80,'#ff6b6b','#ffd166'],
+emas:['Roket Emas',150,'#ffd54a','#ff7b00'],neon:['Roket Neon',250,'#39ffb0','#c77dff']};
+// sekali pakai: dipakai otomatis saat level dimulai. permanen: beli sekali
+const ITEMS={perisai:['Perisai awal','Mulai level dengan perisai',40,false],
+lambat:['Pendingin lava','Lava 35% lebih lambat, 1 kali main',60,false],
+magnet:['Magnet orbit','Orbit planet lebih lebar, permanen',300,true],
+ganda:['Koin ganda','Semua koin x2, permanen',500,true]};
+let stage=sv.stage,goal=7,slow=1,earned=0;
+function gain(n){if(sv.own.ganda)n*=2;sv.coins+=n;earned+=n;save()}
 let state='menu',planets,p,cam,score,level,combo,danger,parts,texts,overAt=0,newBest=false;
 
 function makePlanet(prev){
-  const n=prev.n+1,hard=Math.min(n/40,1);
+  const n=prev.n+1,d=n+(stage-1)*3,hard=Math.min(d/40,1);
   let x;
   do{x=65+Math.random()*(W-130)}while(Math.abs(x-prev.x)<60);
-  return {n,x,y:prev.y-(150+Math.random()*50),r:24-8*hard+Math.random()*6,ring:62-18*hard,
-    col:COL[n%COL.length],vx:n>8&&Math.random()<.35?(Math.random()<.5?-1:1)*(30+50*hard):0,
+  return {n,x,y:prev.y-(150+Math.random()*50),r:24-8*hard+Math.random()*6,ring:62-18*hard+(sv.own.magnet?8:0),
+    col:COL[n%COL.length],vx:d>8&&Math.random()<.35?(Math.random()<.5?-1:1)*(30+50*hard):0,
     star:n>2&&Math.random()<.4,done:false,
-    shield:n>6&&n%9===0,ringed:Math.random()<.3,crack:n>5&&Math.random()<.25+.15*hard,fuse:2.6-hard,
-    ...hazards(n,prev.y,hard)};
+    shield:n>6&&n%9===0,ringed:Math.random()<.3,crack:d>5&&Math.random()<.25+.15*hard,fuse:2.6-hard,
+    ...hazards(n,d,prev.y,hard),goal:n===goal};
 }
 // rintangan di celah antar planet, jenisnya dikenalkan bertahap
-function hazards(n,py,hard){
+function hazards(i,n,py,hard){
+  if(i<2)return {rocks:[],haz:null};
   const mid=py-90,side=()=>Math.random()<.5?-1:1;
   const rock=dy=>({x:Math.random()*W,y:mid+dy,vx:side()*(55+80*hard),r:11+Math.random()*5,a:0});
   const rocks=[];
@@ -77,7 +103,7 @@ function hazards(n,py,hard){
   let haz=null;
   const types=[];if(n>3)types.push('mine');if(n>6)types.push('laser');if(n>9)types.push('hole');
   if(types.length&&Math.random()<.5+.35*hard){
-    const type=n===4?'mine':n===7?'laser':n===10?'hole':types[Math.random()*types.length|0];
+    const type=types[Math.random()*types.length|0];
     haz={type,x:side()<0?55+Math.random()*50:W-55-Math.random()*50,y:mid,t:Math.random()*3,vx:side()*(25+35*hard)};
   }
   return {rocks,haz};
@@ -93,7 +119,8 @@ function reset(){
   planets=[{n:0,x:W/2,y:0,r:30,ring:66,col:COL[3],vx:0,done:true}];
   while(planets.length<8)planets.push(makePlanet(planets[planets.length-1]));
   p={on:planets[0],a:Math.PI/2,dir:1,rad:55,x:W/2,y:55,vx:0,vy:0,trail:[],air:0,orbit:0};
-  cam=-H*.68;score=0;level=0;combo=0;danger=260;prog=0;shield=false;shake=0;safe=0;zone=0;parts=[];texts=[];newBest=false;
+  cam=-H*.68;score=0;level=0;combo=0;danger=260;prog=sv.prog;shield=false;earned=0;slow=1;
+  goal=Math.min(5+stage*2,30);zone=(stage-1)%ZONES.length;shake=0;safe=0;parts=[];texts=[];newBest=false;
 }
 function burst(x,y,col,n=18){
   for(let i=0;i<n;i++){const a=Math.random()*TAU,s=60+Math.random()*180;
@@ -102,8 +129,7 @@ function burst(x,y,col,n=18){
 function say(t,x,y){texts.push({t,x,y,l:.9})}
 
 function tap(){
-  if(state==='menu'){reset();state='play';beep(500);return}
-  if(state==='over'){if(performance.now()-overAt>600){reset();state='play';beep(500)}return}
+  if(state!=='play')return;
   if(!p.on)return;
   const tx=-Math.sin(p.a)*p.dir,ty=Math.cos(p.a)*p.dir,speed=520+Math.min(level,40)*3;
   if(p.on.crack){track('crack');p.on.crack=false}
@@ -111,9 +137,18 @@ function tap(){
   beep(330,.12,'square');
 }
 function die(){
+  if(state!=='play')return;
   state='over';shake=14;overAt=performance.now();burst(p.x,p.y,'#fff',40);beep(110,.5,'sawtooth');
   if(navigator.vibrate)try{navigator.vibrate(120)}catch(e){}
-  if(score>best){best=score;newBest=true;try{localStorage.setItem('orbit-best',best)}catch(e){}}
+  record();
+  setTimeout(()=>result(false),700);
+}
+function record(){if(score>best){best=score;newBest=true;try{localStorage.setItem('orbit-best',best)}catch(e){}}}
+function win(){
+  state='win';record();gain(20+stage*5);
+  sv.unlocked=Math.max(sv.unlocked,stage+1);save();
+  beep(660,.2);setTimeout(()=>beep(880,.2),140);setTimeout(()=>beep(1320,.4),280);
+  setTimeout(()=>result(true),700);
 }
 function land(q){
   const dx=p.x-q.x,dy=p.y-q.y;
@@ -123,17 +158,70 @@ function land(q){
   if(!q.done){
     q.done=true;
     combo=level>0&&p.quick?combo+1:0;
-    const gain=1+Math.min(combo,4);
-    score+=gain;level=q.n;
+    const pts=1+Math.min(combo,4);
+    score+=pts;level=q.n;gain(1);
     track('planet');track('combo',combo+1);
-    const z=Math.floor(level/10)%ZONES.length;
-    if(z!==zone){zone=z;say('ZONA: '+ZONES[z][2],W/2,cam+210)}
-    say(combo?'KILAT x'+(combo+1)+'  +'+gain:'+'+gain,q.x,q.y-q.ring);
     beep(520+combo*90,.15);
   }else beep(300);
   burst(p.x,p.y,q.col,12);
+  if(level>=goal)win();
 }
 
+const ui=document.getElementById('ui'),box=document.getElementById('box');
+function show(html){box.innerHTML=html;ui.hidden=false;ui.scrollTop=0}
+const btn=(act,label,cls='',off=false)=>`<button data-a="${act}" class="${cls}"${off?' disabled':''}>${label}</button>`;
+function home(){
+  state='menu';reset();
+  show(`<h1>LOMPAT ORBIT</h1><p>Koin: <b>${sv.coins}</b> &middot; Rekor: ${best}</p>
+  <div class="row">${btn('prev','&lsaquo;','',stage<=1)}<div style="text-align:center"><b>LEVEL ${stage}</b><small>Capai ${goal} planet &middot; ${ZONES[zone][2]}</small></div>${btn('next','&rsaquo;','',stage>=sv.unlocked)}</div>
+  ${btn('play','MAIN','main')}${btn('shop','Toko')}
+  <p>Ketuk untuk lepas dari orbit. Hindari lava dan rintangan.<br>Misi: ${mission()[0]}</p>`);
+}
+function start(){
+  reset();
+  if(sv.stock.perisai>0){sv.stock.perisai--;shield=true}
+  if(sv.stock.lambat>0){sv.stock.lambat--;slow=.65}
+  save();ui.hidden=true;state='play';beep(500);
+}
+function result(won){
+  if(state!==(won?'win':'over'))return;
+  show(`<h1>${won?'LEVEL '+stage+' SELESAI!':newBest?'REKOR BARU!':'YAH, GAGAL!'}</h1>
+  <p>Skor <b>${score}</b> &middot; Planet ${level}/${goal}</p><p>Koin didapat: +${earned} (total ${sv.coins})</p>
+  ${won?btn('up','LEVEL '+(stage+1),'main'):btn('play','COBA LAGI','main')}${btn('shop','Toko')} ${btn('home','Menu')}`);
+}
+function shop(){
+  state='menu';
+  const row=(name,info,button)=>`<div class="row"><div><b>${name}</b><small>${info}</small></div>${button}</div>`;
+  let h=`<h1>TOKO</h1><p>Koin: <b>${sv.coins}</b></p>`;
+  for(const [id,[name,info,price,perm]] of Object.entries(ITEMS)){
+    const have=perm&&sv.own[id];
+    h+=row(name,info+(perm?'':' &middot; punya '+(sv.stock[id]||0)),btn('buy:'+id,have?'Dimiliki':price+' koin','',have||sv.coins<price));
+  }
+  for(const [id,[name,price,body]] of Object.entries(SKINS)){
+    const have=sv.own[id],used=sv.skin===id;
+    h+=row(`<span style="color:${body}">&#9650;</span> ${name}`,'Tampilan roket',
+      btn('skin:'+id,used?'Dipakai':have?'Pakai':price+' koin','',used||(!have&&sv.coins<price)));
+  }
+  show(h+btn('home','Kembali','main'));
+}
+function setStage(n){sv.stage=stage=Math.max(1,Math.min(n,sv.unlocked));save()}
+box.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const [a,id]=b.dataset.a.split(':');
+  if(a==='play')start();
+  else if(a==='up'){setStage(stage+1);start()}
+  else if(a==='prev'){setStage(stage-1);home()}
+  else if(a==='next'){setStage(stage+1);home()}
+  else if(a==='home')home();
+  else if(a==='shop')shop();
+  else if(a==='buy'){
+    const [, , price,perm]=ITEMS[id];if(sv.coins<price||(perm&&sv.own[id]))return;
+    sv.coins-=price;if(perm)sv.own[id]=1;else sv.stock[id]=(sv.stock[id]||0)+1;save();beep(990,.2,'sine');shop();
+  }else if(a==='skin'){
+    if(!sv.own[id]){if(sv.coins<SKINS[id][1])return;sv.coins-=SKINS[id][1];sv.own[id]=1;beep(990,.2,'sine')}
+    sv.skin=id;save();shop();
+  }
+};
 function update(dt){
   parts.forEach(a=>{a.x+=a.vx*dt;a.y+=a.vy*dt;a.t-=dt});parts=parts.filter(a=>a.t>0);
   texts.forEach(a=>{a.y-=40*dt;a.l-=dt});texts=texts.filter(a=>a.l>0);
@@ -186,14 +274,14 @@ function update(dt){
     if(!p.on&&state==='play'&&(p.air>2.2||p.y>cam+H+30))die();
   }
   for(const q of planets)if(q.star&&Math.hypot(p.x-q.x,p.y-(q.y+q.ring+30))<22){
-    q.star=false;score+=3;track('star');say('BINTANG +3',q.x,q.y+q.ring+30);beep(990,.2,'sine');burst(q.x,q.y+q.ring+30,'#ffd166')}
+    q.star=false;score+=3;gain(5);track('star');say('BINTANG +3',q.x,q.y+q.ring+30);beep(990,.2,'sine');burst(q.x,q.y+q.ring+30,'#ffd166')}
   for(const q of planets)if(q.shield&&Math.hypot(p.x-q.x,p.y-(q.y-q.ring-26))<22){
     q.shield=false;shield=true;say('PERISAI!',q.x,q.y-q.ring-26);beep(760,.3,'sine')}
   p.trail.push({x:p.x,y:p.y});if(p.trail.length>16)p.trail.shift();
   const target=(p.on?p.on.y:p.y)-H*.68;
   if(target<cam)cam+=(target-cam)*Math.min(1,dt*5);
   if(level>0){
-    danger-=(28+Math.min(level,50)*1.4)*dt;
+    danger-=(26+Math.min(level+stage*3,50)*1.3)*slow*dt;
     danger=Math.min(danger,cam+H+90);
     if(p.y>danger)die();
   }else danger=cam+H+90;
@@ -231,6 +319,8 @@ function planet(q,now){
     const left=p.on===q?Math.max(0,1-p.stay/q.fuse):1;
     g.strokeStyle='#ff4d4d';g.lineWidth=4;g.beginPath();g.arc(q.x,q.y,q.r+7,-Math.PI/2,-Math.PI/2+TAU*left);g.stroke();
   }
+  if(q.goal){line(q.x,q.y-q.r,q.x,q.y-q.r-28,'#fff',3);g.fillStyle='#06d6a0';g.fillRect(q.x,q.y-q.r-28,22,14);
+    text('FINIS',q.x,q.y+q.r+18,13,'#06d6a0')}
   if(q.star){
     const y=q.y+q.ring+30;glow(q.x,y,28,'#ffd166',.7);g.beginPath();
     for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2+Math.sin(now*3)*.25,r=i%2?5:12;g.lineTo(q.x+Math.cos(a)*r,y+Math.sin(a)*r)}
@@ -257,14 +347,15 @@ function hazard(h,now){
   }
 }
 function rocket(now){
+  const [,,body,fin]=SKINS[sv.skin]||SKINS.putih;
   const ang=p.on?p.a+p.dir*Math.PI/2:Math.atan2(p.vy,p.vx);
   glow(p.x,p.y,30,'#7ae7ff',.5);
   g.save();g.translate(p.x,p.y);g.rotate(ang);
   const poly=(c,pts)=>{g.fillStyle=c;g.beginPath();pts.forEach(v=>g.lineTo(v[0],v[1]));g.fill()};
   const f=12+Math.sin(now*40)*4+(p.on?0:8);
   poly('#ff9f1c',[[-9,-5],[-9-f,0],[-9,5]]);poly('#fff3b0',[[-9,-2.5],[-9-f*.5,0],[-9,2.5]]);
-  poly('#ff4d6d',[[-3,-5],[-12,-12],[-10,-3]]);poly('#ff4d6d',[[-3,5],[-12,12],[-10,3]]);
-  g.fillStyle='#f4f7ff';g.beginPath();g.moveTo(15,0);g.quadraticCurveTo(6,-10,-10,-6);g.lineTo(-10,6);g.quadraticCurveTo(6,10,15,0);g.fill();
+  poly(fin,[[-3,-5],[-12,-12],[-10,-3]]);poly(fin,[[-3,5],[-12,12],[-10,3]]);
+  g.fillStyle=body;g.beginPath();g.moveTo(15,0);g.quadraticCurveTo(6,-10,-10,-6);g.lineTo(-10,6);g.quadraticCurveTo(6,10,15,0);g.fill();
   circle(3,0,3.5,'#2a6fdb');
   g.restore();
   if(shield){g.strokeStyle='#5ef2ff';g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,19+Math.sin(now*6),0,TAU);g.stroke()}
@@ -309,37 +400,20 @@ function draw(){
   g.restore();
   if(state==='play'){
     text(score,W/2,70,48);
-    const [mt,,goal]=mission();
-    text('Misi: '+mt+'  ('+prog+'/'+goal+')',W/2,98,13,'#ffffffcc',600);
+    text('Level '+stage+'  ·  Planet '+level+'/'+goal,70,28,12,'#ffffffcc',700);
+    text('Koin '+sv.coins,45,46,12,'#ffd166',700);
+    const [mt,,mg]=mission();
+    text('Misi: '+mt+'  ('+prog+'/'+mg+')',W/2,98,13,'#ffffffcc',600);
     if(p.on&&p.on.crack)text('PLANET RETAK, LOMPAT!',W/2,124,17,'#ff6b6b');
     if(level===0)text('Ketuk untuk melompat!',W/2,H-40,18,'#ffffffcc',600);
-  }else{
-    g.fillStyle='#0b0824b8';g.fillRect(-ox,0,W+ox*2+2,H+2);
-    const m=H/2;
-    if(state==='menu'){
-      text('LOMPAT',W/2,m-120,52,'#4cc9f0');text('ORBIT',W/2,m-64,52,'#ffd166');
-      text('Ketuk layar untuk lepas dari orbit.',W/2,m,17,'#fff',500);
-      text('Tangkap planet berikutnya.',W/2,m+28,17,'#fff',500);
-      text('Lompat sebelum 1 putaran = combo KILAT.',W/2,m+56,17,'#fff',500);
-      text('Hindari lava, asteroid, ranjau, laser,',W/2,m+84,17,'#ff7a9c',700);
-      text('lubang hitam, dan planet retak!',W/2,m+108,17,'#ff7a9c',700);
-      text('Misi: '+mission()[0],W/2,m+136,15,'#5ef2ff',600);
-      text('KETUK UNTUK MULAI',W/2,m+180,22);
-    }else{
-      text(newBest?'REKOR BARU!':'YAH, GAGAL!',W/2,m-90,36,newBest?'#ffd166':'#ff7a9c');
-      text(score,W/2,m,80);
-      text('Rekor: '+best,W/2,m+44,18,'#ffffffbb',600);
-      text('Misi: '+mission()[0],W/2,m+76,15,'#5ef2ff',600);
-      text('KETUK UNTUK MAIN LAGI',W/2,m+120,20);
-    }
   }
   g.restore();
 }
 
-addEventListener('pointerdown',e=>{if(e.target!==snd){e.preventDefault();tap()}},{passive:false});
-addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target!==snd){e.preventDefault();tap()}});
+addEventListener('pointerdown',e=>{if(e.target!==snd&&ui.hidden){e.preventDefault();tap()}},{passive:false});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target!==snd&&ui.hidden){e.preventDefault();tap()}});
 snd.onclick=()=>{muted=!muted;snd.textContent='Suara: '+(muted?'mati':'nyala')};
-reset();
+home();
 let last=performance.now();
 function loop(t){
   const dt=Math.max(0,Math.min((t-last)/1000,.033));last=t;
