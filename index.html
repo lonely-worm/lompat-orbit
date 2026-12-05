@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Lompat Orbit</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#12103a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#12103a;color:#fff;font-family:system-ui,sans-serif;
 touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -420,6 +424,23 @@ function loop(t){
   update(dt);draw();requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+// aplikasi (PWA) + update otomatis: muat ulang saat ada versi baru, hanya di layar menu
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let current=null,stale=false;
+  const check=async()=>{
+    try{
+      const r=await fetch('index.html?t='+Date.now(),{cache:'no-store'});
+      if(!r.ok)return;
+      const t=await r.text();
+      if(current===null)current=t;else if(t!==current)stale=true;
+    }catch(e){}
+    if(stale&&state==='menu')location.reload();
+  };
+  check();setInterval(check,30000);
+  addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+}
 </script>
 </body>
 </html>
